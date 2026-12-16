@@ -106,14 +106,35 @@ N. <要約>（推奨 | 任意 | 無視）
 
 ### 5. 修正後
 
-- commit / push
-- レビュースレッドへの返信
-- Copilot からの指摘なら、再び Copilot にレビューを依頼する
+順に実行する。確認は取らない（`all` / `auto` 含む全モード共通）。
+
+1. commit / push
+2. レビュースレッドへの返信
+3. **Copilot 再レビュー依頼（必須）**: 手順2で Copilot（`copilot-pull-request-reviewer` など）の指摘を1件でも読んだなら、push 後に必ず依頼する。1件も直さなかった場合も依頼する。
+
+   ```bash
+   gh pr edit <n> --add-reviewer @copilot
+   # 失敗したら API で
+   gh api --method POST repos/{owner}/{repo}/pulls/<n>/requested_reviewers \
+     -f 'reviewers[]=copilot-pull-request-reviewer[bot]'
+   ```
+
+   コマンドが exit 0 なら成功。**`reviewRequests` の空では失敗と判定しない**（Copilot は数秒でレビューを返し、依頼が消えるため）。確認するなら timeline に `review_requested`（`requested_reviewer.login` が `Copilot`）が増えたか、新しい Copilot レビューが付いたかを見る:
+
+   ```bash
+   gh api repos/{owner}/{repo}/issues/<n>/timeline \
+     --jq '.[]|select(.event=="review_requested")|"\(.created_at) \(.requested_reviewer.login)"'
+   ```
+
+   `pulls/<n>/timeline` は 404 になる。`issues/<n>/timeline` を使う。
+   `gh pr edit` が成功したら API は重ねて叩かない（二重依頼になる）。非ゼロ終了のときだけ API に切り替える。両方失敗したときだけ、エラーを報告して止める。
+
+**「再レビュー依頼はしていない」で報告を終えない。** 手順3を飛ばして終わるのは未完了。未実施の報告ではなく、実行して結果を報告する。
 
 次は **ユーザーが明示したときだけ**行う（`all` / `auto` でも同じ）:
 
 - conversation の resolve
-- 追加の PR 操作
+- 上記以外の PR 操作
 
 ## やること / やらないこと
 
@@ -127,7 +148,8 @@ N. <要約>（推奨 | 任意 | 無視）
 | 修正内容を番号ごとに報告する | |
 | commit / push / 返信 | 勝手に resolve |
 | PR が特定できないとき聞く | 別 PR・別ブランチを推測で触る |
-| | 新規 PR 作成・レビュアー追加・approve 代行 |
+| Copilot 再レビュー依頼（手順5・必須） | 新規 PR 作成・Copilot 以外のレビュアー追加・approve 代行 |
+| | 再レビュー未依頼のまま報告を終える |
 | | 「ついで」のテスト追加や API 変更（指摘に含まれないもの） |
 
 ## サンプル
@@ -159,6 +181,7 @@ user:
 
 assistant:
 1 に対応する。src/main.rs の `l` を `line` にリネームした。
+commit / push、スレッド返信、Copilot 再レビュー依頼まで完了。
 ```
 
 ### `all` モード
